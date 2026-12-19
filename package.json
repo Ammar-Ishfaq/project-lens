@@ -1,0 +1,15 @@
+{
+  "name": "project-manager",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local dashboard for browsing projects in any folder",
+  "scripts": {
+    "start": "node server.mjs",
+    "scan": "node scanner.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
