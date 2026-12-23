@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Projects · Project Manager</title>
+  <script>
+    // Pre-paint theme resolution: set data-theme before CSS paints to avoid a flash.
+    (function () {
+      var pref = 'system';
+      try {
+        var stored = localStorage.getItem('pm-theme');
+        if (stored === 'light' || stored === 'dark' || stored === 'system') pref = stored;
+      } catch (error) {
+        // localStorage can be unavailable (private mode / blocked storage) — fall back to system.
+      }
+      var resolved = pref;
+      if (pref === 'system') {
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        resolved = dark ? 'dark' : 'light';
+      }
+      var root = document.documentElement;
+      root.dataset.theme = resolved;
+      root.dataset.themePref = pref;
+    })();
+  </script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4.2l2 2.5h6.8A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <h1>Projects</h1>
+        <p id="rootPath" class="root-path">—</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="scanMeta" class="scan-meta"></span>
+      <button id="themeBtn" class="btn theme-btn" type="button" data-theme-pref="system" aria-label="Theme: System. Activate to use Light." title="Theme: System — switch to Light">
+        <svg class="icon theme-icon" data-for="system" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2.5" y="3.5" width="19" height="13.5" rx="2.5"/>
+          <path d="M8.5 20.5h7M12 17v3.5"/>
+        </svg>
+        <svg class="icon theme-icon" data-for="light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.5v2.3M12 19.2v2.3M4.4 4.4l1.6 1.6M18 18l1.6 1.6M2.5 12h2.3M19.2 12h2.3M4.4 19.6 6 18M18 6l1.6-1.6"/>
+        </svg>
+        <svg class="icon theme-icon" data-for="dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.5 14.8A8.5 8.5 0 0 1 9.2 3.5a8.5 8.5 0 1 0 11.3 11.3z"/>
+        </svg>
+        <span id="themeLabel">System</span>
+      </button>
+      <button id="refreshBtn" class="btn" type="button">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-2.3 6.7"/>
+          <path d="M20 4v7h-7"/>
+        </svg>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="toolbar" aria-label="Filters">
+    <label class="search-box">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/>
+        <path d="m20 20-3.2-3.2"/>
+      </svg>
+      <input id="search" type="search" placeholder="Search projects, paths, stacks…" autocomplete="off" spellcheck="false" aria-label="Search projects">
+      <kbd>/</kbd>
+    </label>
+    <select id="stack" class="select" aria-label="Filter by stack"></select>
+    <select id="sort" class="select" aria-label="Sort projects">
+      <option value="recent">Recently updated</option>
+      <option value="name">Name A–Z</option>
+      <option value="category">Category</option>
+    </select>
+  </section>
+
+  <nav id="categories" class="chips" aria-label="Categories"></nav>
+
+  <main class="content">
+    <div class="summary-row">
+      <p id="summary" class="summary"></p>
+      <button id="clearFilters" class="link-btn" type="button" hidden>Clear filters</button>
+    </div>
+    <div id="error" class="error-box" hidden></div>
+    <div id="grid" class="grid" aria-live="polite"></div>
+    <div id="empty" class="empty-state" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4.2l2 2.5h6.8A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>
+        <path d="m9.5 13.5 5 5m0-5-5 5"/>
+      </svg>
+      <p>No projects match these filters.</p>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
