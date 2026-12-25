@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanProjects, DEFAULT_ROOT } from './scanner.mjs';
@@ -7,6 +8,7 @@ import { scanProjects, DEFAULT_ROOT } from './scanner.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, 'public');
 const CACHE_MS = 30_000;
+const CONFIG_PATH = process.env.PROJECT_LENS_CONFIG || path.join(os.homedir(), '.project-lens.json');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -17,6 +19,30 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
 };
+
+function expandHome(input) {
+  const trimmed = String(input || '').trim();
+  if (!trimmed) return '';
+  if (trimmed === '~') return os.homedir();
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) return path.join(os.homedir(), trimmed.slice(2));
+  return trimmed;
+}
+
+async function readSavedRoot() {
+  try {
+    const raw = await fs.readFile(CONFIG_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.root === 'string' && parsed.root.trim()) return parsed.root;
+  } catch {
+    // No config yet, or unreadable config: fall back to the default root.
+  }
+  return null;
+}
+
+async function writeSavedRoot(absPath) {
+  await fs.mkdir(path.dirname(CONFIG_PATH), { recursive: true });
+  await fs.writeFile(CONFIG_PATH, `${JSON.stringify({ root: absPath }, null, 2)}\n`, 'utf8');
+}
 
 function parseArgs(argv) {
   const options = {};
@@ -30,7 +56,8 @@ function parseArgs(argv) {
 }
 
 const cli = parseArgs(process.argv.slice(2));
-const root = path.resolve(cli.root || process.env.PROJECTS_ROOT || DEFAULT_ROOT);
+const savedRoot = await readSavedRoot();
+let root = path.resolve(expandHome(cli.root || process.env.PROJECTS_ROOT || savedRoot || DEFAULT_ROOT));
 const port = Number(cli.port || process.env.PORT || 4310);
 
 let cache = null;
@@ -40,16 +67,20 @@ let inflight = null;
 async function getProjects(force = false) {
   if (!force && cache && Date.now() - cacheAt < CACHE_MS) return cache;
   if (inflight) return inflight;
-  inflight = scanProjects(root)
+  const scanRoot = root;
+  const promise = scanProjects(scanRoot)
     .then((data) => {
-      cache = data;
-      cacheAt = Date.now();
+      if (scanRoot === root) {
+        cache = data;
+        cacheAt = Date.now();
+      }
       return data;
     })
     .finally(() => {
-      inflight = null;
+      if (inflight === promise) inflight = null;
     });
-  return inflight;
+  inflight = promise;
+  return promise;
 }
 
 function sendJson(res, status, payload) {
@@ -101,6 +132,58 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, data);
       return;
     }
+    if (req.method === 'POST' && url.pathname === '/api/root') {
+      let body = '';
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 16 * 1024) {
+          sendJson(res, 413, { error: 'Request body too large' });
+          return;
+        }
+      }
+      let payload = null;
+      try {
+        payload = JSON.parse(body || '{}');
+      } catch {
+        sendJson(res, 400, { error: 'Invalid JSON body' });
+        return;
+      }
+      const input = typeof payload?.root === 'string' ? payload.root.trim() : '';
+      if (!input) {
+        sendJson(res, 400, { error: 'Enter a folder path.' });
+        return;
+      }
+      const absPath = path.resolve(expandHome(input));
+      let stat = null;
+      try {
+        stat = await fs.stat(absPath);
+      } catch {
+        stat = null;
+      }
+      if (!stat || !stat.isDirectory()) {
+        sendJson(res, 400, { error: `Folder not found: ${absPath}` });
+        return;
+      }
+      try {
+        await fs.access(absPath, fsConstants.R_OK);
+      } catch {
+        sendJson(res, 400, { error: `Folder is not readable: ${absPath}` });
+        return;
+      }
+      root = absPath;
+      cache = null;
+      cacheAt = 0;
+      inflight = null;
+      try {
+        await writeSavedRoot(absPath);
+      } catch (error) {
+        console.error(`Could not save folder setting to ${CONFIG_PATH}: ${error instanceof Error ? error.message : error}`);
+      }
+      console.log(`Projects folder set to: ${absPath}`);
+      const data = await getProjects(true);
+      sendJson(res, 200, data);
+      return;
+    }
     if (req.method === 'GET' || req.method === 'HEAD') {
       await serveStatic(res, url.pathname);
       return;
@@ -122,6 +205,6 @@ server.on('error', (error) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`Project Manager — http://localhost:${port}`);
+  console.log(`Project Manager: http://localhost:${port}`);
   console.log(`Scanning: ${root}`);
 });

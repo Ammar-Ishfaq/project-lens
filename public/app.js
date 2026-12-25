@@ -42,6 +42,13 @@ const darkSchemeQuery = typeof window.matchMedia === 'function'
 
 const els = {
   rootPath: document.getElementById('rootPath'),
+  rootBtn: document.getElementById('rootBtn'),
+  rootDialog: document.getElementById('rootDialog'),
+  rootForm: document.getElementById('rootForm'),
+  rootInput: document.getElementById('rootInput'),
+  rootError: document.getElementById('rootError'),
+  rootCancel: document.getElementById('rootCancel'),
+  rootSubmit: document.getElementById('rootSubmit'),
   scanMeta: document.getElementById('scanMeta'),
   refreshBtn: document.getElementById('refreshBtn'),
   themeBtn: document.getElementById('themeBtn'),
@@ -389,7 +396,11 @@ function applyData(data) {
   state.meta = data;
   state.loaded = true;
   els.rootPath.textContent = data.root || '';
-  els.rootPath.title = data.root || '';
+  if (els.rootBtn) {
+    const root = data.root || '';
+    els.rootBtn.title = `Projects folder: ${root}. Click to change.`;
+    els.rootBtn.setAttribute('aria-label', `Projects folder: ${root}. Change folder.`);
+  }
   const scanned = new Date(data.scannedAt);
   if (Number.isNaN(scanned.getTime())) {
     els.scanMeta.textContent = '';
@@ -447,6 +458,65 @@ async function load({ force = false } = {}) {
   }
 }
 
+function openRootDialog() {
+  if (!els.rootDialog) return;
+  els.rootInput.value = state.meta?.root || '';
+  els.rootError.hidden = true;
+  els.rootError.textContent = '';
+  els.rootSubmit.disabled = false;
+  els.rootSubmit.textContent = 'Scan folder';
+  els.rootDialog.showModal();
+  els.rootInput.focus();
+  els.rootInput.select();
+}
+
+function showRootError(message) {
+  els.rootError.textContent = message;
+  els.rootError.hidden = false;
+}
+
+async function submitRootForm(event) {
+  event.preventDefault();
+  const value = els.rootInput.value.trim();
+  if (!value) {
+    showRootError('Enter a folder path.');
+    els.rootInput.focus();
+    return;
+  }
+  els.rootError.hidden = true;
+  els.rootSubmit.disabled = true;
+  els.rootSubmit.textContent = 'Scanning…';
+  setScanning(true);
+  try {
+    const response = await fetch('/api/root', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ root: value }),
+    });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (!response.ok) throw new Error(data?.error || `Request failed (${response.status})`);
+    state.query = '';
+    state.category = 'all';
+    state.stack = 'all';
+    els.search.value = '';
+    hideError();
+    els.rootDialog.close();
+    applyData(data);
+    showToast(`Scanning ${data.root}`);
+  } catch (error) {
+    showRootError(error instanceof Error ? error.message : String(error));
+  } finally {
+    els.rootSubmit.disabled = false;
+    els.rootSubmit.textContent = 'Scan folder';
+    setScanning(false);
+  }
+}
+
 function isTypingTarget(target) {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -455,6 +525,14 @@ function isTypingTarget(target) {
 
 function init() {
   initTheme();
+  if (els.rootBtn) els.rootBtn.addEventListener('click', openRootDialog);
+  if (els.rootForm) els.rootForm.addEventListener('submit', submitRootForm);
+  if (els.rootCancel) els.rootCancel.addEventListener('click', () => els.rootDialog.close());
+  if (els.rootDialog) {
+    els.rootDialog.addEventListener('click', (event) => {
+      if (event.target === els.rootDialog) els.rootDialog.close();
+    });
+  }
   els.search.addEventListener('input', () => {
     state.query = els.search.value;
     render();
@@ -478,6 +556,7 @@ function init() {
     render();
   });
   document.addEventListener('keydown', (event) => {
+    if (els.rootDialog?.open) return;
     if (event.key === '/' && !isTypingTarget(event.target)) {
       event.preventDefault();
       els.search.focus();

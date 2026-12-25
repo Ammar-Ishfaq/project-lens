@@ -38,7 +38,13 @@
       </span>
       <div class="brand-text">
         <h1>Projects</h1>
-        <p id="rootPath" class="root-path">—</p>
+        <button id="rootBtn" class="root-path" type="button" title="Change projects folder">
+          <span id="rootPath">—</span>
+          <svg class="root-edit-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11.2 2.8a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6l-3 .9.9-3z"/>
+            <path d="m10.1 3.9 2 2"/>
+          </svg>
+        </button>
       </div>
     </div>
     <div class="top-actions">
@@ -101,6 +107,20 @@
       <p>No projects match these filters.</p>
     </div>
   </main>
+
+  <dialog id="rootDialog" class="modal">
+    <form id="rootForm" class="modal-card" method="dialog">
+      <h2>Projects folder</h2>
+      <p class="modal-hint">Choose any folder that contains your projects. The dashboard rescans it right away and remembers the path next time.</p>
+      <label class="modal-label" for="rootInput">Folder path</label>
+      <input id="rootInput" class="modal-input" name="root" type="text" placeholder="~/Projects" autocomplete="off" spellcheck="false" required>
+      <p id="rootError" class="modal-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button id="rootCancel" class="btn" type="button">Cancel</button>
+        <button id="rootSubmit" class="btn btn-primary" type="submit">Scan folder</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js"></script>

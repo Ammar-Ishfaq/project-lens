@@ -28,6 +28,12 @@ PROJECTS_ROOT=/path/to/projects npm start
 PORT=4400 npm start
 ```
 
+### Change the folder from the dashboard
+
+Click the folder path under **Projects** in the header to open the folder dialog. Enter any path (absolute, relative, or starting with `~`) and choose **Scan folder**. The server checks that the folder exists and is readable, rescans it immediately, and saves the path in `~/.project-lens.json` (override the file with `PROJECT_LENS_CONFIG`) so the next launch uses it.
+
+Startup precedence: `--root` / positional path, then `PROJECTS_ROOT`, then the saved setting, then the default `~/Projects`. A path changed in the dashboard takes effect immediately and is saved; an explicit `--root` or `PROJECTS_ROOT` still overrides the saved path for that launch.
+
 Layout doesn't matter: projects can sit directly under the root (category chips hide automatically when every project is at the top level), or inside category folders like `Flutter/AppName` or `Android/AppName` where the first folder level becomes the category. Scanning goes 4 levels deep; nested sub-projects inside a detected project (for example `my-app/server/`) fold into the parent project instead of being listed twice.
 
 ## What gets detected
@@ -52,6 +58,7 @@ Ignored while scanning: `node_modules`, `build`, `dist`, `out`, `.dart_tool`, `.
 
 - `GET /api/projects` — cached scan, refreshes automatically after 30s
 - `POST /api/scan` — force a fresh scan (the Refresh button uses this)
+- `POST /api/root` — set the projects folder with body `{ "root": "/path/to/projects" }`, validate it, rescan, and save the setting (the folder dialog uses this)
 
 ## Theme
 
