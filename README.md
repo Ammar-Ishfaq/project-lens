@@ -1,5 +1,11 @@
 # Project Manager
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/feature-graphic-1280x640.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/feature-graphic-light-1280x640.png">
+  <img src="assets/feature-graphic-1280x640.png" alt="project-lens dashboard showing every project in one local dashboard, with stack badges, git status, search, filters, and light and dark themes" width="100%">
+</picture>
+
 A tiny local dashboard that lists the projects in any folder — flat (one folder per project) or organised into category folders — with each project's stack, path, last activity, and git status.
 
 It defaults to `~/Projects`, and needs no configuration beyond the path to your projects folder.
