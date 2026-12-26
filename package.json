@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Local dashboard for browsing projects in any folder",
+  "license": "MIT",
   "scripts": {
     "start": "node server.mjs",
     "scan": "node scanner.mjs",

@@ -73,3 +73,7 @@ The button next to **Refresh** cycles the theme **System → Light → Dark → 
 ```bash
 npm test
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
