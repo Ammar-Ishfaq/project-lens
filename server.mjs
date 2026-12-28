@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanProjects, DEFAULT_ROOT } from './scanner.mjs';
+import { CATALOG, configuredAgents, isInstalled, openInTerminal, readLaunches, recordLaunch, saveAgents } from './launcher.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, 'public');
@@ -59,6 +61,41 @@ const cli = parseArgs(process.argv.slice(2));
 const savedRoot = await readSavedRoot();
 let root = path.resolve(expandHome(cli.root || process.env.PROJECTS_ROOT || savedRoot || DEFAULT_ROOT));
 const port = Number(cli.port || process.env.PORT || 4310);
+
+// Required to launch an agent. Only our own page can read it.
+const token = randomBytes(24).toString('hex');
+const ALLOWED_HOSTS = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
+
+// Host check stops DNS rebinding; Origin check stops other sites posting to us.
+function isTrusted(req) {
+  if (!ALLOWED_HOSTS.has(req.headers.host)) return false;
+  const origin = req.headers.origin;
+  return !origin || origin === `http://${req.headers.host}`;
+}
+
+async function readJson(req) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 16 * 1024) return null;
+  }
+  try {
+    return JSON.parse(body || '{}');
+  } catch {
+    return null;
+  }
+}
+
+async function agentSettings() {
+  const catalog = await Promise.all(CATALOG.map(async (agent) => ({ ...agent, installed: await isInstalled(agent.command) })));
+  return {
+    supported: process.platform === 'darwin',
+    agents: await configuredAgents(),
+    catalog,
+    token,
+    launches: await readLaunches(),
+  };
+}
 
 let cache = null;
 let cacheAt = 0;
@@ -122,6 +159,47 @@ async function serveStatic(res, pathname) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (!isTrusted(req)) {
+      sendJson(res, 403, { error: 'Forbidden' });
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/agents') {
+      sendJson(res, 200, await agentSettings());
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/agents') {
+      if (req.headers['x-lens-token'] !== token) {
+        sendJson(res, 403, { error: 'Reload the page and try again.' });
+        return;
+      }
+      const payload = await readJson(req);
+      try {
+        if (!payload) throw new Error('Invalid request.');
+        await saveAgents(payload.reset ? null : payload.agents);
+      } catch (error) {
+        sendJson(res, 400, { error: error.message });
+        return;
+      }
+      sendJson(res, 200, await agentSettings());
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/open') {
+      if (req.headers['x-lens-token'] !== token) {
+        sendJson(res, 403, { error: 'Reload the page and try again.' });
+        return;
+      }
+      const payload = await readJson(req);
+      const agent = (await configuredAgents()).find((item) => item.id === payload?.agent);
+      // Only folders the scanner listed can be opened.
+      const project = (await getProjects()).projects.find((item) => item.absPath === payload?.path);
+      if (!agent || !project) {
+        sendJson(res, 400, { error: 'Unknown agent or project.' });
+        return;
+      }
+      await openInTerminal(project.absPath, agent.command);
+      sendJson(res, 200, { launch: await recordLaunch(project.absPath, agent.id) });
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/projects') {
       const data = await getProjects(url.searchParams.get('refresh') === '1');
       sendJson(res, 200, data);

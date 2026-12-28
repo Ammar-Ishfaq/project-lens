@@ -63,6 +63,7 @@
         </svg>
         <span id="themeLabel">System</span>
       </button>
+      <button id="agentsBtn" class="btn" type="button" hidden>Agents</button>
       <button id="refreshBtn" class="btn" type="button">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20 11a8 8 0 1 0-2.3 6.7"/>
@@ -118,6 +119,22 @@
       <div class="modal-actions">
         <button id="rootCancel" class="btn" type="button">Cancel</button>
         <button id="rootSubmit" class="btn btn-primary" type="submit">Scan folder</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="agentsDialog" class="modal">
+    <form id="agentsForm" class="modal-card" method="dialog">
+      <h2>Agents</h2>
+      <p class="modal-hint">Tick the agents to show on each project card, or add your own command.</p>
+      <div id="agentList" class="agent-list"></div>
+      <div id="customList" class="custom-list"></div>
+      <button id="agentAdd" class="link-btn agent-add" type="button">+ Add your own</button>
+      <p id="agentsError" class="modal-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button id="agentsReset" class="btn agents-reset" type="button">Reset to default</button>
+        <button id="agentsCancel" class="btn" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save</button>
       </div>
     </form>
   </dialog>

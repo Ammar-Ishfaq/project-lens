@@ -42,6 +42,12 @@ Startup precedence: `--root` / positional path, then `PROJECTS_ROOT`, then the s
 
 Layout doesn't matter: projects can sit directly under the root (category chips hide automatically when every project is at the top level), or inside category folders like `Flutter/AppName` or `Android/AppName` where the first folder level becomes the category. Scanning goes 4 levels deep; nested sub-projects inside a detected project (for example `my-app/server/`) fold into the parent project instead of being listed twice.
 
+## Open an agent in a project (macOS)
+
+By default each card has buttons for Claude and Codex, if found on your `PATH`. Use **Agents** in the header to choose which to show (Claude, Codex, Hermes, Command Code, Gemini, Copilot, Cursor, OpenCode, Aider, Amp, Goose, Qwen Code, Crush, Droid) or to add your own name and command. The choice is saved in `~/.project-lens-launchers.json` (override with `PROJECT_LENS_AGENTS`). A button opens Terminal in that folder and starts the agent. The card then shows the last agent opened from the dashboard, saved in `~/.project-lens-agents.json` (override with `PROJECT_LENS_STATE`).
+
+The server accepts only `localhost` requests from its own page, a launch needs a per-run token, and only scanned project folders and your configured agents can be opened. Custom commands cannot contain quotes or shell operators.
+
 ## What gets detected
 
 | Marker | Stack |

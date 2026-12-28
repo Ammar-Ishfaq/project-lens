@@ -74,6 +74,10 @@ const state = {
   sort: 'recent',
   theme: readThemePref(),
   loaded: false,
+  agents: [],
+  launches: {},
+  token: '',
+  catalog: [],
 };
 
 function el(tag, className, text) {
@@ -306,6 +310,140 @@ function visibleProjects() {
   return list.sort(comparators[state.sort] || comparators.recent);
 }
 
+async function loadAgents() {
+  try {
+    const response = await fetch('/api/agents');
+    if (!response.ok) return;
+    applyAgents(await response.json());
+  } catch {
+    // The dashboard still works without launch buttons.
+  }
+}
+
+function applyAgents(data) {
+  state.agents = data.agents;
+  state.catalog = data.catalog;
+  state.launches = data.launches;
+  state.token = data.token;
+  document.getElementById('agentsBtn').hidden = !data.supported;
+  if (state.loaded) render();
+}
+
+function customRow(agent = { label: '', command: '' }) {
+  const row = el('div', 'custom-row');
+  const name = el('input', 'modal-input custom-name');
+  name.placeholder = 'Name';
+  name.maxLength = 24;
+  name.value = agent.label;
+  const command = el('input', 'modal-input custom-command');
+  command.placeholder = 'Command, e.g. claude --continue';
+  command.spellcheck = false;
+  command.value = agent.command;
+  const remove = el('button', 'btn small', 'Remove');
+  remove.type = 'button';
+  remove.addEventListener('click', () => row.remove());
+  row.append(name, command, remove);
+  return row;
+}
+
+function openAgentsDialog() {
+  const shown = new Set(state.agents.map((agent) => agent.id));
+  const known = new Set(state.catalog.map((agent) => agent.id));
+  document.getElementById('agentList').replaceChildren(...state.catalog.map((agent) => {
+    const label = el('label', 'agent-choice');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.value = agent.id;
+    box.checked = shown.has(agent.id);
+    label.append(box, el('span', null, agent.label));
+    if (!agent.installed) label.append(el('small', null, 'not found'));
+    return label;
+  }));
+  document.getElementById('customList').replaceChildren(...state.agents.filter((agent) => !known.has(agent.id)).map(customRow));
+  document.getElementById('agentsError').hidden = true;
+  document.getElementById('agentsDialog').showModal();
+}
+
+async function saveAgentSettings(body) {
+  const error = document.getElementById('agentsError');
+  try {
+    const response = await fetch('/api/agents', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-lens-token': state.token },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    applyAgents(data);
+    document.getElementById('agentsDialog').close();
+    showToast('Agents saved');
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+    // Refreshes the token after a server restart without closing the form.
+    fetch('/api/agents').then((r) => r.json()).then((data) => { state.token = data.token; }).catch(() => {});
+  }
+}
+
+function initAgentsDialog() {
+  const dialog = document.getElementById('agentsDialog');
+  document.getElementById('agentsBtn').addEventListener('click', openAgentsDialog);
+  document.getElementById('agentsCancel').addEventListener('click', () => dialog.close());
+  document.getElementById('agentsReset').addEventListener('click', () => saveAgentSettings({ reset: true }));
+  document.getElementById('agentAdd').addEventListener('click', () => {
+    const row = customRow();
+    document.getElementById('customList').append(row);
+    row.querySelector('input').focus();
+  });
+  document.getElementById('agentsForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const ticked = [...document.querySelectorAll('#agentList input:checked')].map((box) => ({ id: box.value }));
+    const custom = [...document.querySelectorAll('.custom-row')].map((row) => ({
+      label: row.querySelector('.custom-name').value,
+      command: row.querySelector('.custom-command').value,
+    }));
+    saveAgentSettings({ agents: [...ticked, ...custom] });
+  });
+}
+
+async function openAgent(project, agent) {
+  try {
+    const response = await fetch('/api/open', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-lens-token': state.token },
+      body: JSON.stringify({ path: project.absPath, agent: agent.id }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    state.launches[project.absPath] = data.launch;
+    render();
+    showToast(`Opening ${agent.label} in ${project.name}`);
+  } catch (error) {
+    showToast(`Could not open ${agent.label}: ${error.message}`);
+    // A restarted server has a new token; fetch it so the next click works.
+    loadAgents();
+  }
+}
+
+function renderAgents(project) {
+  const box = el('div', 'agents');
+  const row = el('div', 'agent-row');
+  for (const agent of state.agents) {
+    const button = el('button', 'agent-btn', agent.label);
+    button.type = 'button';
+    button.title = `Open ${agent.label} in Terminal at ${project.path}`;
+    button.addEventListener('click', () => openAgent(project, agent));
+    row.append(button);
+  }
+  box.append(row);
+  const last = state.launches[project.absPath];
+  if (last) {
+    const label = state.agents.find((agent) => agent.id === last.agent)?.label || last.agent;
+    box.append(el('div', 'last-agent', `last opened: ${label} · ${formatRelative(last.at)}`));
+  }
+  return box;
+}
+
 function renderCard(project) {
   const card = el('article', 'card');
 
@@ -345,6 +483,8 @@ function renderCard(project) {
     nested.append(el('strong', null, parent?.name || project.nestedIn));
     card.append(nested);
   }
+
+  if (state.agents.length) card.append(renderAgents(project));
 
   const meta = el('div', 'card-meta');
   const modified = el('span', 'meta-item');
@@ -556,7 +696,7 @@ function init() {
     render();
   });
   document.addEventListener('keydown', (event) => {
-    if (els.rootDialog?.open) return;
+    if (els.rootDialog?.open || document.getElementById('agentsDialog').open) return;
     if (event.key === '/' && !isTypingTarget(event.target)) {
       event.preventDefault();
       els.search.focus();
@@ -569,7 +709,9 @@ function init() {
       els.search.blur();
     }
   });
+  initAgentsDialog();
   load();
+  loadAgents();
 }
 
 init();
